@@ -3,7 +3,7 @@
 Dashboard interactivo con estadísticas en tiempo real de los playoffs de la NBA 2025-26.
 
 ## Demo en vivo
-[Link de Streamlit Cloud acá]
+[[Link de Streamlit Cloud acá](https://nba-playoffs2026-dashboard-c2ffyf4nstkryglpprmuke.streamlit.app)]
 
 ## Qué hace
 - Muestra el top N de jugadores ordenado por puntos, rebotes, asistencias, robos, tapones o eficiencia
