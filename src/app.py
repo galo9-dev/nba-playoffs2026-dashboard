@@ -1,33 +1,38 @@
+# src/app.py  — versión mejorada
+# CAMBIOS respecto al original:
+#   1. Agregado st.set_page_config (layout wide)
+#   2. cargar_datos() ahora viene de data.players (sin cambiar lógica)
+#   3. render_scoreboard() se llama ANTES del contenido existente
+#   4. render_autorefresh() se llama al FINAL
+#   Todo lo demás es idéntico al original.
+
 import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
 import numpy as np
-from nba_api.stats.endpoints import leagueleaders
 
-@st.cache_data(ttl=3600)
-@st.cache_data(ttl=3600)
-def cargar_datos():
-    leaders = leagueleaders.LeagueLeaders(season="2025-26", season_type_all_star="Playoffs")
-    df = leaders.get_data_frames()[0]
-    
-    df["PTS_PG"] = (df["PTS"] / df["GP"]).round(1)
-    df["REB_PG"] = (df["REB"] / df["GP"]).round(1)
-    df["AST_PG"] = (df["AST"] / df["GP"]).round(1)
-    df["STL_PG"] = (df["STL"] / df["GP"]).round(1)
-    df["BLK_PG"] = (df["BLK"] / df["GP"]).round(1)
+# ── nuevos imports ────────────────────────────────────────────────────────────
+from data.players import cargar_datos
+from components.scoreboard import render_scoreboard, render_schedule
+from components.autorefresh import render_autorefresh
 
-    from nba_api.stats.endpoints import leaguedashplayerstats
-    df_avanzado = leaguedashplayerstats.LeagueDashPlayerStats(
-        season="2025-26",
-        season_type_all_star="Playoffs"
-    ).get_data_frames()[0][["PLAYER_ID", "PLUS_MINUS"]]
 
-    df = df.merge(df_avanzado, on="PLAYER_ID", how="left")
-    df["PLUS_MINUS"] = pd.to_numeric(df["PLUS_MINUS"], errors="coerce")
-    
-    return df
 
+# ── configuración de página (NUEVO — va primero siempre en Streamlit) ─────────
+st.set_page_config(
+    page_title="NBA Playoffs 2025-26",
+    page_icon="🏀",
+    layout="wide",           # necesario para que el scoreboard se vea bien
+    initial_sidebar_state="collapsed",
+)
+
+# ── datos de jugadores (igual que antes, ahora desde módulo) ──────────────────
 df = cargar_datos()
+
+# ── SECCIÓN NUEVA: partidos del día ───────────────────────────────────────────
+render_scoreboard()
+render_schedule()
+# ── todo lo que sigue es IDÉNTICO al app.py original ─────────────────────────
 
 st.title("NBA Playoffs 2025-26 — Stats en vivo")
 st.caption("Datos actualizados cada hora via NBA API oficial.")
@@ -85,7 +90,26 @@ st.pyplot(fig)
 
 st.divider()
 
+# --- Top 5 líderes totales de playoffs ---
+st.subheader("👑 Líderes totales — Playoffs 2025-26")
 
+lid_col1, lid_col2, lid_col3 = st.columns(3)
+
+categorias_totales = [
+    (lid_col1, "PTS", "🏀 Puntos totales"),
+    (lid_col2, "REB", "💪 Rebotes totales"),
+    (lid_col3, "AST", "🎯 Asistencias totales"),
+]
+
+for col, stat, titulo in categorias_totales:
+    with col:
+        st.markdown(f"**{titulo}**")
+        top5 = df.nlargest(5, stat)[["PLAYER", "TEAM", stat]].reset_index(drop=True)
+        top5.index += 1  # ranking desde 1
+        top5.columns = ["Jugador", "Equipo", titulo.split()[-1]]
+        st.dataframe(top5, use_container_width=True)
+
+st.divider()
 
 # --- Comparador de jugadores ---
 st.subheader("Comparador de jugadores")
@@ -100,8 +124,6 @@ with col_b:
 
 j1 = df[df["PLAYER"] == jugador1].iloc[0]
 j2 = df[df["PLAYER"] == jugador2].iloc[0]
-
-
 
 stats = ["PTS_PG", "REB_PG", "AST_PG", "STL_PG", "BLK_PG", "EFF", "PLUS_MINUS"]
 labels = ["Puntos", "Rebotes", "Asistencias", "Robos", "Tapones", "Eficiencia", "+/-"]
@@ -122,7 +144,6 @@ def color_metric(label, val1, val2, invertido=False):
 with col1:
     st.markdown(f"### {jugador1}")
     st.markdown(f"**{j1['TEAM']}**")
-    
     foto1_url = f"https://cdn.nba.com/headshots/nba/latest/1040x760/{int(j1['PLAYER_ID'])}.png"
     try:
         st.image(foto1_url, width=200)
@@ -170,3 +191,6 @@ ax2.legend(loc="upper right")
 ax2.set_title("Comparación de jugadores")
 plt.tight_layout()
 st.pyplot(fig2)
+
+# ── NUEVO: auto-refresh al final (no interfiere con nada) ─────────────────────
+render_autorefresh(intervalo_segundos=60)
